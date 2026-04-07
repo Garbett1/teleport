@@ -318,6 +318,8 @@ type mockAuthServer struct {
 	usageEventsMu sync.Mutex
 
 	enrollEKSClusters func(context.Context, *integrationpb.EnrollEKSClustersRequest, ...grpc.CallOption) (*integrationpb.EnrollEKSClustersResponse, error)
+
+	semaphoreLock sync.Mutex
 }
 
 type mockWatcher struct {
@@ -471,6 +473,13 @@ func (m *mockAuthServer) UpsertUserTask(ctx context.Context, req *usertasksv1.Us
 	defer m.storeUserTasksMu.Unlock()
 	m.storeUserTasks[req.GetMetadata().GetName()] = req
 	return req, nil
+}
+
+func (m *mockAuthServer) GetDiscoveryConfig(ctx context.Context, name string) (*discoveryconfig.DiscoveryConfig, error) {
+	if dc, ok := m.storeDiscoveryConfigs[name]; ok {
+		return dc.Clone(), nil
+	}
+	return nil, trace.NotFound("discovery config %q not found", name)
 }
 
 type mockEKSClusterEnroller struct {
