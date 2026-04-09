@@ -164,7 +164,8 @@ func deriveTeleportEqualKubernetesClusterV3(this, that *KubernetesClusterV3) boo
 			this.SubKind == that.SubKind &&
 			this.Version == that.Version &&
 			deriveTeleportEqualMetadata(&this.Metadata, &that.Metadata) &&
-			deriveTeleportEqual_17(&this.Spec, &that.Spec)
+			deriveTeleportEqual_17(&this.Spec, &that.Spec) &&
+			this.Scope == that.Scope
 }
 
 // deriveTeleportEqualKubernetesClusterStatus returns whether this and that are equal.
@@ -953,7 +954,9 @@ func deriveTeleportEqual_48(this, that *RoleConditions) bool {
 			deriveTeleportEqual_88(this.MCP, that.MCP) &&
 			deriveTeleportEqual_29(this.LinuxDesktopLogins, that.LinuxDesktopLogins) &&
 			deriveTeleportEqual_76(this.LinuxDesktopLabels, that.LinuxDesktopLabels) &&
-			this.LinuxDesktopLabelsExpression == that.LinuxDesktopLabelsExpression
+			this.LinuxDesktopLabelsExpression == that.LinuxDesktopLabelsExpression &&
+			deriveTeleportEqual_76(this.BeamLabels, that.BeamLabels) &&
+			this.BeamLabelsExpression == that.BeamLabelsExpression
 }
 
 // deriveTeleportEqual_49 returns whether this and that are equal.
