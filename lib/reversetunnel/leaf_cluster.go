@@ -1083,17 +1083,22 @@ func (s *leafCluster) runValidatedMFAChallengeSync(ctx context.Context, cfg retr
 			// challenges are added or removed in the root cluster while we're retrying a failed sync attempt.
 			desired.replace(challenges...)
 
-			// Attempt to sync the desired state to the leaf cluster. If it fails, we'll enter the retry loop and
-			// attempt to sync again after a backoff period.
-			desired, retryC = syncDesiredToLeaf()
+			// If we're currently in a retry loop due to a previous failure to sync challenges to the leaf cluster, we
+			// want to wait for the next retry attempt to sync the latest set of challenges instead of attempting to
+			// sync immediately as the back off period may not have elapsed yet. If retryC is nil, it means we're not
+			// currently in a retry loop and can attempt to sync immediately.
+			if retryC != nil {
+				continue
+			}
 
 		case <-retryC:
-			// Syncing the desired state to the leaf cluster failed in the previous attempt, so we need to retry.
-			// Increment the retry counter and attempt to sync again. If it fails again, we'll stay in the retry loop
-			// and keep attempting to sync after backoff periods until it succeeds.
+			// Syncing the desired state to the leaf cluster failed in the previous attempt, so we need to retry. If it
+			// fails again, we'll stay in the retry loop and keep attempting to sync after backoff periods until it
+			// succeeds.
 			retry.Inc()
-			desired, retryC = syncDesiredToLeaf()
 		}
+
+		desired, retryC = syncDesiredToLeaf()
 	}
 }
 

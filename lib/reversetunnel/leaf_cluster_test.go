@@ -142,21 +142,28 @@ func TestRunValidatedMFAChallengeSync_UsesLatestDesiredState(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			t.Cleanup(cancel)
 
+			const retryDelay = time.Nanosecond
+
 			errC := startValidatedMFAChallengeSync(
 				t,
 				leaf,
 				ctx,
-				newRetryConfig(time.Nanosecond),
+				newRetryConfig(retryDelay),
 			)
 
 			synctest.Wait()
 			require.Len(t, leafMFAClient.Requests(), 1)
 
-			// Update the watcher's state to include the fresh challenge before unblocking the stale attempt. The
-			// subsequent retry should then sync the latest desired state instead of retrying the stale one.
+			// Update the watcher's state to include the fresh challenge before unblocking the stale attempt. The next
+			// retry should then sync the latest desired state instead of retrying the stale one, but it must still wait
+			// for the existing backoff to elapse before syncing.
 			leaf.validatedMFAChallengeWatcher.ResourcesC <- []*mfav1.ValidatedMFAChallenge{fresh}
 			close(releaseStaleAttempt)
 
+			synctest.Wait()
+			require.Len(t, leafMFAClient.Requests(), 1)
+
+			time.Sleep(retryDelay)
 			synctest.Wait()
 
 			cancel()
