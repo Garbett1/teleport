@@ -29,6 +29,8 @@ injected_fields:
 # These fields will be excluded
 exclude_fields:
   - "ScopedRoleAssignment.metadata.id"
+  # Usage tracking is server-side only
+  - "ScopedRoleAssignment.status"
 
 # These fields will be marked as Computed: true
 computed_fields:
@@ -45,7 +47,6 @@ required_fields:
   - "ScopedRoleAssignment.sub_kind"
   - "ScopedRoleAssignment.scope"
   - "ScopedRoleAssignment.spec"
-  - "ScopedRoleAssignment.spec.user"
   - "ScopedRoleAssignment.spec.assignments"
 
 sensitive_fields:

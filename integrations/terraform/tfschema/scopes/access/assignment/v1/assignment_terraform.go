@@ -135,32 +135,12 @@ func GenSchemaScopedRoleAssignment(ctx context.Context) (github_com_hashicorp_te
 				},
 				"user": {
 					Description: "User is the user to whom all contained assignments apply. Mutually exclusive with `bot_name`.",
-					Required:    true,
+					Optional:    true,
 					Type:        github_com_hashicorp_terraform_plugin_framework_types.StringType,
 				},
 			}),
 			Description: "Spec is the role assignment specification.",
 			Required:    true,
-		},
-		"status": {
-			Attributes: github_com_hashicorp_terraform_plugin_framework_tfsdk.SingleNestedAttributes(map[string]github_com_hashicorp_terraform_plugin_framework_tfsdk.Attribute{"origin": {
-				Attributes: github_com_hashicorp_terraform_plugin_framework_tfsdk.SingleNestedAttributes(map[string]github_com_hashicorp_terraform_plugin_framework_tfsdk.Attribute{
-					"creator_kind": {
-						Description: "CreatorKind is the kind of the scoped role assignment creator.",
-						Optional:    true,
-						Type:        github_com_hashicorp_terraform_plugin_framework_types.StringType,
-					},
-					"creator_name": {
-						Description: "CreatorName is the name of the scoped role assignment creator.",
-						Optional:    true,
-						Type:        github_com_hashicorp_terraform_plugin_framework_types.StringType,
-					},
-				}),
-				Description: "Origin describes the origin of the scoped role assignment.",
-				Optional:    true,
-			}}),
-			Description: "Status is the status of the role assignment.",
-			Optional:    true,
 		},
 		"sub_kind": {
 			Description: "SubKind is the resource sub-kind.",
@@ -491,76 +471,6 @@ func CopyScopedRoleAssignmentFromTerraform(_ context.Context, tf github_com_hash
 									t = string(v.Value)
 								}
 								obj.BotScope = t
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-	{
-		a, ok := tf.Attrs["status"]
-		if !ok {
-			diags.Append(attrReadMissingDiag{"ScopedRoleAssignment.status"})
-		} else {
-			v, ok := a.(github_com_hashicorp_terraform_plugin_framework_types.Object)
-			if !ok {
-				diags.Append(attrReadConversionFailureDiag{"ScopedRoleAssignment.status", "github.com/hashicorp/terraform-plugin-framework/types.Object"})
-			} else {
-				obj.Status = nil
-				if !v.Null && !v.Unknown {
-					tf := v
-					obj.Status = &github_com_gravitational_teleport_api_gen_proto_go_teleport_scopes_access_v1.ScopedRoleAssignmentStatus{}
-					obj := obj.Status
-					{
-						a, ok := tf.Attrs["origin"]
-						if !ok {
-							diags.Append(attrReadMissingDiag{"ScopedRoleAssignment.status.origin"})
-						} else {
-							v, ok := a.(github_com_hashicorp_terraform_plugin_framework_types.Object)
-							if !ok {
-								diags.Append(attrReadConversionFailureDiag{"ScopedRoleAssignment.status.origin", "github.com/hashicorp/terraform-plugin-framework/types.Object"})
-							} else {
-								obj.Origin = nil
-								if !v.Null && !v.Unknown {
-									tf := v
-									obj.Origin = &github_com_gravitational_teleport_api_gen_proto_go_teleport_scopes_access_v1.ScopedRoleAssignmentStatus_Origin{}
-									obj := obj.Origin
-									{
-										a, ok := tf.Attrs["creator_kind"]
-										if !ok {
-											diags.Append(attrReadMissingDiag{"ScopedRoleAssignment.status.origin.creator_kind"})
-										} else {
-											v, ok := a.(github_com_hashicorp_terraform_plugin_framework_types.String)
-											if !ok {
-												diags.Append(attrReadConversionFailureDiag{"ScopedRoleAssignment.status.origin.creator_kind", "github.com/hashicorp/terraform-plugin-framework/types.String"})
-											} else {
-												var t string
-												if !v.Null && !v.Unknown {
-													t = string(v.Value)
-												}
-												obj.CreatorKind = t
-											}
-										}
-									}
-									{
-										a, ok := tf.Attrs["creator_name"]
-										if !ok {
-											diags.Append(attrReadMissingDiag{"ScopedRoleAssignment.status.origin.creator_name"})
-										} else {
-											v, ok := a.(github_com_hashicorp_terraform_plugin_framework_types.String)
-											if !ok {
-												diags.Append(attrReadConversionFailureDiag{"ScopedRoleAssignment.status.origin.creator_name", "github.com/hashicorp/terraform-plugin-framework/types.String"})
-											} else {
-												var t string
-												if !v.Null && !v.Unknown {
-													t = string(v.Value)
-												}
-												obj.CreatorName = t
-											}
-										}
-									}
-								}
 							}
 						}
 					}
@@ -1043,114 +953,6 @@ func CopyScopedRoleAssignmentToTerraform(ctx context.Context, obj *github_com_gr
 				}
 				v.Unknown = false
 				tf.Attrs["spec"] = v
-			}
-		}
-	}
-	{
-		a, ok := tf.AttrTypes["status"]
-		if !ok {
-			diags.Append(attrWriteMissingDiag{"ScopedRoleAssignment.status"})
-		} else {
-			o, ok := a.(github_com_hashicorp_terraform_plugin_framework_types.ObjectType)
-			if !ok {
-				diags.Append(attrWriteConversionFailureDiag{"ScopedRoleAssignment.status", "github.com/hashicorp/terraform-plugin-framework/types.ObjectType"})
-			} else {
-				v, ok := tf.Attrs["status"].(github_com_hashicorp_terraform_plugin_framework_types.Object)
-				if !ok {
-					v = github_com_hashicorp_terraform_plugin_framework_types.Object{
-
-						AttrTypes: o.AttrTypes,
-						Attrs:     make(map[string]github_com_hashicorp_terraform_plugin_framework_attr.Value, len(o.AttrTypes)),
-					}
-				} else {
-					if v.Attrs == nil {
-						v.Attrs = make(map[string]github_com_hashicorp_terraform_plugin_framework_attr.Value, len(tf.AttrTypes))
-					}
-				}
-				if obj.Status == nil {
-					v.Null = true
-				} else {
-					obj := obj.Status
-					tf := &v
-					{
-						a, ok := tf.AttrTypes["origin"]
-						if !ok {
-							diags.Append(attrWriteMissingDiag{"ScopedRoleAssignment.status.origin"})
-						} else {
-							o, ok := a.(github_com_hashicorp_terraform_plugin_framework_types.ObjectType)
-							if !ok {
-								diags.Append(attrWriteConversionFailureDiag{"ScopedRoleAssignment.status.origin", "github.com/hashicorp/terraform-plugin-framework/types.ObjectType"})
-							} else {
-								v, ok := tf.Attrs["origin"].(github_com_hashicorp_terraform_plugin_framework_types.Object)
-								if !ok {
-									v = github_com_hashicorp_terraform_plugin_framework_types.Object{
-
-										AttrTypes: o.AttrTypes,
-										Attrs:     make(map[string]github_com_hashicorp_terraform_plugin_framework_attr.Value, len(o.AttrTypes)),
-									}
-								} else {
-									if v.Attrs == nil {
-										v.Attrs = make(map[string]github_com_hashicorp_terraform_plugin_framework_attr.Value, len(tf.AttrTypes))
-									}
-								}
-								if obj.Origin == nil {
-									v.Null = true
-								} else {
-									obj := obj.Origin
-									tf := &v
-									{
-										t, ok := tf.AttrTypes["creator_kind"]
-										if !ok {
-											diags.Append(attrWriteMissingDiag{"ScopedRoleAssignment.status.origin.creator_kind"})
-										} else {
-											v, ok := tf.Attrs["creator_kind"].(github_com_hashicorp_terraform_plugin_framework_types.String)
-											if !ok {
-												i, err := t.ValueFromTerraform(ctx, github_com_hashicorp_terraform_plugin_go_tftypes.NewValue(t.TerraformType(ctx), nil))
-												if err != nil {
-													diags.Append(attrWriteGeneralError{"ScopedRoleAssignment.status.origin.creator_kind", err})
-												}
-												v, ok = i.(github_com_hashicorp_terraform_plugin_framework_types.String)
-												if !ok {
-													diags.Append(attrWriteConversionFailureDiag{"ScopedRoleAssignment.status.origin.creator_kind", "github.com/hashicorp/terraform-plugin-framework/types.String"})
-												}
-												v.Null = string(obj.CreatorKind) == ""
-											}
-											v.Value = string(obj.CreatorKind)
-											v.Unknown = false
-											tf.Attrs["creator_kind"] = v
-										}
-									}
-									{
-										t, ok := tf.AttrTypes["creator_name"]
-										if !ok {
-											diags.Append(attrWriteMissingDiag{"ScopedRoleAssignment.status.origin.creator_name"})
-										} else {
-											v, ok := tf.Attrs["creator_name"].(github_com_hashicorp_terraform_plugin_framework_types.String)
-											if !ok {
-												i, err := t.ValueFromTerraform(ctx, github_com_hashicorp_terraform_plugin_go_tftypes.NewValue(t.TerraformType(ctx), nil))
-												if err != nil {
-													diags.Append(attrWriteGeneralError{"ScopedRoleAssignment.status.origin.creator_name", err})
-												}
-												v, ok = i.(github_com_hashicorp_terraform_plugin_framework_types.String)
-												if !ok {
-													diags.Append(attrWriteConversionFailureDiag{"ScopedRoleAssignment.status.origin.creator_name", "github.com/hashicorp/terraform-plugin-framework/types.String"})
-												}
-												v.Null = string(obj.CreatorName) == ""
-											}
-											v.Value = string(obj.CreatorName)
-											v.Unknown = false
-											tf.Attrs["creator_name"] = v
-										}
-									}
-								}
-								v.Unknown = false
-								tf.Attrs["origin"] = v
-							}
-						}
-					}
-				}
-				v.Unknown = false
-				tf.Attrs["status"] = v
 			}
 		}
 	}
