@@ -268,7 +268,7 @@ func (b *Backend) pollShard(ctx context.Context, streamArn *string, shard stream
 	shardIterator, err := b.streams.GetShardIterator(ctx, req)
 	if err == nil && shardIterator.ShardIterator == nil {
 		// In both cases for either new init calls or shard split we expect a valid iterator. For LATEST calls on a shard that may be
-		// closed the iterator is still valid but will return no records. for TRIM_HORIZON the iterator will always start at the beginning
+		// closed the iterator is still valid but will return no records. For AT_SEQUENCE_NUMBER the iterator will always start at the beginning
 		// of the shard. Check defensively and error out which will trigger a retry.
 		err = trace.BadParameter("expected valid iterator for shard %q, got nil", aws.ToString(shard.ShardId))
 	}
