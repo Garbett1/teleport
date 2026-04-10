@@ -31,6 +31,7 @@ import (
 	"github.com/gravitational/trace"
 	"github.com/jonboulle/clockwork"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/gravitational/teleport"
 	"github.com/gravitational/teleport/api/client"
@@ -1044,62 +1045,133 @@ func (s *leafCluster) runValidatedMFAChallengeSync(ctx context.Context, cfg retr
 		return trace.Wrap(err)
 	}
 
-	desired := newValidatedMFAChallengeSet()
+	latestDesired := newCoalescingMailbox[validatedMFAChallengeSet]()
 
-	syncDesiredToLeaf := func() (validatedMFAChallengeSet, <-chan time.Time) {
-		// If there are no challenges to sync, reset the retry and return immediately to avoid unnecessary work.
-		if len(desired) == 0 {
-			retry.Reset()
-			return desired, nil
+	group, groupCtx := errgroup.WithContext(ctx)
+
+	// This goroutine produces the desired set of ValidatedMFAChallenges to be synced to the leaf cluster.
+	group.Go(func() error {
+		for {
+			select {
+			case <-groupCtx.Done():
+				return nil
+
+			case <-s.validatedMFAChallengeWatcher.Done():
+				return trace.Errorf("validated MFA challenge watcher closed")
+
+			case challenges, ok := <-s.validatedMFAChallengeWatcher.ResourcesC:
+				if !ok {
+					return trace.Errorf("watcher resources channel closed")
+				}
+
+				// Since the producer is faster than the consumer, we want to make sure that we don't overwhelm the
+				// consumer with too many updates. If a new set of challenges comes in while we're waiting to sync the
+				// previous set, we'll just replace it with the new set and skip syncing the old set altogether.
+				latestDesired.store(newValidatedMFAChallengeSet(challenges...))
+			}
 		}
+	})
 
-		failed := s.syncValidatedMFAChallenges(ctx, desired)
-		if len(failed) > 0 {
-			return failed, retry.After()
-		}
+	// This goroutine consumes the desired set of ValidatedMFAChallenges and attempts to sync it to the leaf cluster.
+	group.Go(func() error {
+		var retryC <-chan time.Time
 
-		clear(desired)
-		retry.Reset()
-		return desired, nil
-	}
+		pendingSync := newValidatedMFAChallengeSet()
 
-	var retryC <-chan time.Time
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-
-		case <-s.validatedMFAChallengeWatcher.Done():
-			return trace.Errorf("validated MFA challenge watcher closed")
-
-		case challenges, ok := <-s.validatedMFAChallengeWatcher.ResourcesC:
-			if !ok {
-				return trace.Errorf("watcher resources channel closed")
+		for {
+			// If we're currently not in a retry loop, we'll consume updates from the latestDesired mailbox. If we are
+			// in a retry loop, we'll ignore updates from the mailbox and only attempt to retry syncing the current
+			// pending set of challenges until it succeeds. This is to prevent the consumer from being overwhelmed with
+			// updates while it's still trying to sync the previous set of challenges to the leaf cluster.
+			latestDesiredC := latestDesired.updates()
+			if retryC != nil {
+				latestDesiredC = nil
 			}
 
-			// Use the latest set of challenges from the root cluster as the desired state to sync to the leaf cluster.
-			// This ensures that we don't attempt to sync stale challenges to the leaf cluster in the case where
-			// challenges are added or removed in the root cluster while we're retrying a failed sync attempt.
-			desired.replace(challenges...)
+			select {
+			case <-groupCtx.Done():
+				return nil
 
-			// If we're currently in a retry loop due to a previous failure to sync challenges to the leaf cluster, we
-			// want to wait for the next retry attempt to sync the latest set of challenges instead of attempting to
-			// sync immediately as the back off period may not have elapsed yet. If retryC is nil, it means we're not
-			// currently in a retry loop and can attempt to sync immediately.
-			if retryC != nil {
+			case pendingSync = <-latestDesiredC:
+				// New desired state produced. If we're currently in a retry loop, we'll wait until the next retry
+				// attempt to consume this new desired state.
+				pendingSync = latestDesired.drain(pendingSync)
+
+			case <-retryC:
+				// Syncing the desired state to the leaf cluster failed in the previous attempt, so we need to retry. If
+				// it fails again, we'll stay in the retry loop and keep attempting to sync after backoff periods until
+				// it succeeds.
+				retry.Inc()
+				pendingSync = latestDesired.drain(pendingSync)
+			}
+
+			// If there are no challenges to sync, reset the retry and wait for the next desired state to be produced.
+			if len(pendingSync) == 0 {
+				retry.Reset()
+				retryC = nil
 				continue
 			}
 
-		case <-retryC:
-			// Syncing the desired state to the leaf cluster failed in the previous attempt, so we need to retry. If it
-			// fails again, we'll stay in the retry loop and keep attempting to sync after backoff periods until it
-			// succeeds.
-			retry.Inc()
-		}
+			// Attempt to sync the pending set of challenges to the leaf cluster. If it fails, enter a retry loop.
+			pendingSync = s.syncValidatedMFAChallenges(ctx, pendingSync)
+			if len(pendingSync) > 0 {
+				retryC = retry.After()
+				continue
+			}
 
-		desired, retryC = syncDesiredToLeaf()
+			// Sync was successful, so we can reset the retry.
+			retry.Reset()
+			retryC = nil
+		}
+	})
+
+	return trace.Wrap(group.Wait())
+}
+
+// coalescingMailbox keeps at most one pending update. Storing a new update replaces any older pending update that has
+// not been consumed yet. It is only safe for one producer and one consumer.
+type coalescingMailbox[T any] struct {
+	updatesC chan T
+}
+
+func newCoalescingMailbox[T any]() *coalescingMailbox[T] {
+	return &coalescingMailbox[T]{
+		updatesC: make(chan T, 1),
 	}
+}
+
+func (s *coalescingMailbox[T]) updates() <-chan T {
+	return s.updatesC
+}
+
+// drain removes all pending updates from the channel and returns the latest update.
+func (s *coalescingMailbox[T]) drain(latest T) T {
+	select {
+	case latest = <-s.updatesC:
+		return latest
+
+	default:
+		return latest
+	}
+}
+
+// store attempts to store the latest value in the channel.
+func (s *coalescingMailbox[T]) store(latest T) {
+	// Attempt to store the latest value in the channel.
+	select {
+	case s.updatesC <- latest:
+		return
+	default:
+	}
+
+	// Channel is full, drain it to make room for the new value.
+	select {
+	case <-s.updatesC:
+	default:
+	}
+
+	// Channel is empty, we can now store the latest value.
+	s.updatesC <- latest
 }
 
 const (

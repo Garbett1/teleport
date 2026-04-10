@@ -217,6 +217,83 @@ func TestRunValidatedMFAChallengeSync_DropsExpiredFailedChallenges(t *testing.T)
 	)
 }
 
+func TestRunValidatedMFAChallengeSync_CoalescesUpdatesDuringBackoff(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(
+		t,
+		func(t *testing.T) {
+			stale := newValidatedMFAChallenge("stale-challenge")
+			fresh := newValidatedMFAChallenge("fresh-challenge")
+			fresher := newValidatedMFAChallenge("fresher-challenge")
+			freshest := newValidatedMFAChallenge("freshest-challenge")
+
+			leafMFAClient := newMockMFAServiceClient()
+			leafMFAClient.errByName[stale.GetMetadata().GetName()] = []error{
+				trace.ConnectionProblem(nil, "replication failed"),
+			}
+
+			leaf := newLeafClusterWithMFAWatcher(t, leafMFAClient, stale)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			t.Cleanup(cancel)
+
+			const retryDelay = time.Nanosecond
+
+			errC := startValidatedMFAChallengeSync(
+				t,
+				leaf,
+				ctx,
+				newRetryConfig(retryDelay),
+			)
+
+			synctest.Wait()
+			require.Len(t, leafMFAClient.Requests(), 1)
+
+			leaf.validatedMFAChallengeWatcher.ResourcesC <- []*mfav1.ValidatedMFAChallenge{fresh}
+			synctest.Wait()
+			require.Len(t, leafMFAClient.Requests(), 1)
+
+			leaf.validatedMFAChallengeWatcher.ResourcesC <- []*mfav1.ValidatedMFAChallenge{fresher}
+			synctest.Wait()
+			require.Len(t, leafMFAClient.Requests(), 1)
+
+			leaf.validatedMFAChallengeWatcher.ResourcesC <- []*mfav1.ValidatedMFAChallenge{freshest}
+			synctest.Wait()
+			require.Len(t, leafMFAClient.Requests(), 1)
+
+			time.Sleep(retryDelay)
+			synctest.Wait()
+
+			cancel()
+			require.NoError(t, <-errC)
+			assertReplicatedChallenges(t, leafMFAClient, stale, freshest)
+		},
+	)
+}
+
+func TestCoalescingMailbox_StoreCoalescesPendingUpdates(t *testing.T) {
+	t.Parallel()
+
+	mailbox := newCoalescingMailbox[validatedMFAChallengeSet]()
+
+	reallyStale := newValidatedMFAChallengeSet(newValidatedMFAChallenge("really-stale-challenge"))
+	sortOfStale := newValidatedMFAChallengeSet(newValidatedMFAChallenge("sort-of-stale-challenge"))
+	latest := newValidatedMFAChallengeSet(newValidatedMFAChallenge("latest-challenge"))
+
+	mailbox.store(reallyStale)
+	mailbox.store(sortOfStale)
+	mailbox.store(latest)
+
+	require.Equal(
+		t,
+		latest,
+		mailbox.drain(newValidatedMFAChallengeSet()),
+		"drained value should be the latest stored value",
+	)
+	require.Empty(t, mailbox.updatesC, "mailbox updatesC should be empty after draining")
+}
+
 func TestSyncValidatedMFAChallenges_Success(t *testing.T) {
 	t.Parallel()
 
