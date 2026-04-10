@@ -1081,8 +1081,7 @@ func (s *leafCluster) runValidatedMFAChallengeSync(ctx context.Context, cfg retr
 		for {
 			// If we're currently not in a retry loop, we'll consume updates from the latestDesired mailbox. If we are
 			// in a retry loop, we'll ignore updates from the mailbox and only attempt to retry syncing the current
-			// pending set of challenges until it succeeds. This is to prevent the consumer from being overwhelmed with
-			// updates while it's still trying to sync the previous set of challenges to the leaf cluster.
+			// pending set of challenges until it succeeds.
 			latestDesiredC := latestDesired.updates()
 			if retryC != nil {
 				latestDesiredC = nil
@@ -1155,9 +1154,9 @@ func (s *coalescingMailbox[T]) drain(latest T) T {
 	}
 }
 
-// store attempts to store the latest value in the channel.
+// store stores the latest value in the channel.
 func (s *coalescingMailbox[T]) store(latest T) {
-	// Attempt to store the latest value in the channel.
+	// Attempt to store the latest value in the channel without draining.
 	select {
 	case s.updatesC <- latest:
 		return
@@ -1258,12 +1257,6 @@ func newValidatedMFAChallengeSet(challenges ...*mfav1.ValidatedMFAChallenge) val
 	set.add(challenges...)
 
 	return set
-}
-
-func (s validatedMFAChallengeSet) replace(challenges ...*mfav1.ValidatedMFAChallenge) {
-	clear(s)
-
-	s.add(challenges...)
 }
 
 func (s validatedMFAChallengeSet) add(challenges ...*mfav1.ValidatedMFAChallenge) {
