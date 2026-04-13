@@ -2313,13 +2313,13 @@ func (r *resourceChecker) CanAccess(ctx context.Context, resource types.Resource
 // GetAllowedLoginsForResource returns all of the allowed logins for the passed resource. For scoped identities,
 // this will only return logins for resources that support scopes.
 func (r *resourceChecker) GetAllowedLoginsForResource(ctx context.Context, resource services.AccessCheckable) ([]string, error) {
-	switch res := resource.(type) {
-	case types.Server:
-		return r.scopedCtx.CheckerContext.GetPossibleLoginsForSSHServer(ctx, res)
-	}
 	if unscopedCtx, isUnscoped := r.scopedCtx.UnscopedContext(); isUnscoped {
 		return unscopedCtx.Checker.GetAllowedLoginsForResource(resource)
 	}
+	if server, ok := resource.(types.Server); ok {
+		return r.scopedCtx.CheckerContext.GetPossibleLoginsForSSHServer(ctx, server)
+	}
+
 	return []string{}, nil
 }
 
