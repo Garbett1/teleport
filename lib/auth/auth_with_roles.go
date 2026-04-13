@@ -77,7 +77,6 @@ import (
 	"github.com/gravitational/teleport/lib/services/local/generic"
 	"github.com/gravitational/teleport/lib/services/readonly"
 	"github.com/gravitational/teleport/lib/session"
-	"github.com/gravitational/teleport/lib/tlsca"
 	"github.com/gravitational/teleport/lib/utils"
 	logutils "github.com/gravitational/teleport/lib/utils/log"
 )
@@ -130,7 +129,7 @@ func (a *ServerWithRoles) actionWithContext(ctx *services.Context, resource stri
 func (a *ServerWithRoles) actionNamespace(namespace, resource string, verb string, extraVerbs ...string) error {
 	unscopedCtx := &a.context
 	if a.scopedContext != nil {
-		// paths that support scoped identities should call authorizeScopedAction in response to
+		// paths that support scoped identities should call preAuthorizeScopedAction in response to
 		// receiving services.ErrScopedIdentity
 		var isUnscoped bool
 		if unscopedCtx, isUnscoped = a.scopedContext.UnscopedContext(); !isUnscoped {
@@ -2265,7 +2264,7 @@ func (r *resourceChecker) CanAccess(ctx context.Context, resource types.Resource
 
 		return r.unscopedCheckAccess(rr.GetApp(), state)
 	case types.KubeServer:
-		return r.scopedCtx.CheckerContext.Decision(ctx, rr.GetScope(), func(checker *services.ScopedAccessChecker) error {
+		return r.scopedCtx.CheckerContext.Decision(ctx, cmp.Or(rr.GetScope(), scopes.Root), func(checker *services.ScopedAccessChecker) error {
 			return checker.Kube().CanAccessCluster(rr.GetCluster())
 		})
 	case types.DatabaseServer:
@@ -2275,7 +2274,7 @@ func (r *resourceChecker) CanAccess(ctx context.Context, resource types.Resource
 	case types.Database:
 		return r.unscopedCheckAccess(rr, state)
 	case types.Server:
-		return r.scopedCtx.CheckerContext.Decision(ctx, rr.GetScope(), func(checker *services.ScopedAccessChecker) error {
+		return r.scopedCtx.CheckerContext.Decision(ctx, cmp.Or(rr.GetScope(), scopes.Root), func(checker *services.ScopedAccessChecker) error {
 			return checker.SSH().CanAccessSSHServer(rr)
 		})
 	case types.WindowsDesktop:
@@ -7070,7 +7069,7 @@ func (a *ServerWithRoles) UpdateKubernetesCluster(ctx context.Context, cluster t
 
 // GetKubernetesCluster returns specified kubernetes cluster resource.
 func (a *ServerWithRoles) GetKubernetesCluster(ctx context.Context, name string) (types.KubeCluster, error) {
-	if err := a.authorizeAction(types.KindKubernetesCluster, types.VerbRead); err != nil {
+	if err := a.authorizeActionWithScopedPreAuth(types.KindKubernetesCluster, types.VerbRead); err != nil {
 		return nil, trace.Wrap(err)
 	}
 	kubeCluster, err := a.authServer.GetKubernetesCluster(ctx, name)
@@ -7132,7 +7131,7 @@ func (a *ServerWithRoles) ListKubernetesClusters(ctx context.Context, limit int,
 
 // DeleteKubernetesCluster removes the specified kubernetes cluster resource.
 func (a *ServerWithRoles) DeleteKubernetesCluster(ctx context.Context, name string) error {
-	if err := a.authorizeAction(types.KindKubernetesCluster, types.VerbDelete); err != nil {
+	if err := a.authorizeActionWithScopedPreAuth(types.KindKubernetesCluster, types.VerbDelete); err != nil {
 		return trace.Wrap(err)
 	}
 	// Make sure user has access to the kubernetes cluster before deleting.
@@ -8645,14 +8644,6 @@ func checkOktaLockAccess(ctx context.Context, authzCtx *authz.Context, locks ser
 	}
 
 	return okta.CheckAccess(authzCtx, existingLock, verb)
-}
-
-// getIdentity returns the Identity for the current context regardless of whether or not it's scoped.
-func (a *ServerWithRoles) getIdentity() tlsca.Identity {
-	if a.scopedContext != nil {
-		return a.scopedContext.Identity.GetIdentity()
-	}
-	return a.context.Identity.GetIdentity()
 }
 
 // getUser returns the User for the current context regardless of whether or not it's scoped.
