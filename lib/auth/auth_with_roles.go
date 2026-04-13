@@ -6196,7 +6196,7 @@ func (a *ServerWithRoles) checkAccessToApp(app types.Application) error {
 		var isUnscoped bool
 		unscopedCtx, isUnscoped = a.scopedContext.UnscopedContext()
 		if !isUnscoped {
-			return trace.AccessDenied("scopes do not yet support databases")
+			return trace.Wrap(services.ErrScopedIdentity, "checking access to app")
 		}
 	}
 
@@ -8647,7 +8647,7 @@ func checkOktaLockAccess(ctx context.Context, authzCtx *authz.Context, locks ser
 	return okta.CheckAccess(authzCtx, existingLock, verb)
 }
 
-// getIdentity reuturns the Identity for the current context regardless of whether or not it's scoped.
+// getIdentity returns the Identity for the current context regardless of whether or not it's scoped.
 func (a *ServerWithRoles) getIdentity() tlsca.Identity {
 	if a.scopedContext != nil {
 		return a.scopedContext.Identity.GetIdentity()
@@ -8655,7 +8655,7 @@ func (a *ServerWithRoles) getIdentity() tlsca.Identity {
 	return a.context.Identity.GetIdentity()
 }
 
-// getUser reuturns the User for the current context regardless of whether or not it's scoped.
+// getUser returns the User for the current context regardless of whether or not it's scoped.
 func (a *ServerWithRoles) getUser() types.User {
 	if a.scopedContext != nil {
 		return a.scopedContext.User
